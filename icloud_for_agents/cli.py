@@ -29,6 +29,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version="icloud-for-agents %s" % __version__)
     sub = parser.add_subparsers(dest="command", metavar="<command>")
 
+    sub.add_parser("setup", help="first-run setup: enter Apple ID and app-specific password")
     sub.add_parser("serve", help="run the MCP server on stdio")
     p = sub.add_parser("tools", help="print the MCP tool list"); _add_json(p)
     p = sub.add_parser("status", help="show configuration (never the password)"); _add_json(p)
@@ -239,6 +240,9 @@ def main(argv: Optional[List[str]] = None, ctx: Optional[Context] = None,
     if not ns.command:
         parser.print_help(stdout)
         return 2
+    if ns.command == "setup":
+        from .setup_wizard import run_setup
+        return run_setup(stdout=stdout)
     if ns.command == "serve":
         from .server import main as serve_main
         return serve_main()

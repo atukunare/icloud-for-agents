@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.1.1] - 2026-12-28
+
+- `setup` command: interactive first-run setup (Apple ID, hidden app-specific password, send-from addresses, time zone), writes config.env with mode 600, stores the password in the macOS Keychain, tests the IMAP login.
+
 ## [0.1.0] - 2026-12-27
 
 ### Added

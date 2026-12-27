@@ -70,6 +70,15 @@ v0.1은 이걸 꾸며 내지 않습니다. 백엔드는 `icloud_for_agents/backe
 `icloud-web`(iCloud.com 웹 세션)은 만들어질 때까지 "not available in this backend"
 오류를 돌려주는 자리 표시자입니다.
 
+## 빠른 시작
+
+```sh
+git clone https://github.com/atukunare/icloud-for-agents.git && cd icloud-for-agents
+python3 -m icloud_for_agents setup
+```
+
+`setup`이 Apple ID, [앱 암호](https://account.apple.com)(입력 시 화면에 안 보임), 보내는 주소, 시간대를 차례로 물어봅니다. `~/.icloud-for-agents/config.env`(권한 600)를 만들고, 암호는 macOS 키체인에(키체인이 없으면 그 파일에) 저장한 뒤 로그인을 테스트합니다. 아래 단계는 같은 작업을 수동으로 하는 방법입니다.
+
 ## 설정
 
 ### 1. 설치

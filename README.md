@@ -70,6 +70,19 @@ small interface (`RemindersBackend`, `NotesBackend`). `caldav` (legacy Reminders
 iCloud.com web session) are stubs that return "not available in this backend" until they
 are built.
 
+## Quick start
+
+```sh
+git clone https://github.com/atukunare/icloud-for-agents.git && cd icloud-for-agents
+python3 -m icloud_for_agents setup
+```
+
+`setup` asks for your Apple ID and an [app-specific password](https://account.apple.com)
+(typed hidden), your send-from addresses and time zone. It writes
+`~/.icloud-for-agents/config.env` (mode 600), saves the password in the macOS Keychain
+(or in that file when there is no Keychain), and tests the login. The steps below do the
+same by hand.
+
 ## Setup
 
 ### 1. Install
