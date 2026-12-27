@@ -10,7 +10,7 @@ AI 에이전트가 iCloud 메일, 캘린더, (예전 방식) 미리 알림을 **
 - **읽기 우선.** 메일 폴더는 읽기 전용으로 열고 본문은 `BODY.PEEK`로 가져오므로, 읽어도
   '읽음'으로 바뀌지 않습니다.
 - **사람이 승인해야 발송.** 에이전트는 초안만 만들 수 있습니다. 보내려면 내가 직접 터미널에서
-  `icloud-for-agents approve <id>`를 실행해야 하고, 허용 목록에 넣은 커스텀 도메인 주소로
+  `python3 -m icloud_for_agents approve`를 실행해야 하고, 허용 목록에 넣은 커스텀 도메인 주소로
   발송됩니다.
 - **한 번 설치로 모든 에이전트에.** 같은 컴퓨터의 Claude Code, Codex, Cursor 등 MCP
   클라이언트라면 모두 쓸 수 있습니다. 셸을 쓰는 에이전트는 CLI를 Agent Skill로 쓸 수도
@@ -174,8 +174,8 @@ args = ["serve"]
 ```text
 에이전트: mail_draft_create(to=["bob@example.com"], subject="점심", body="...")
           -> 초안 d_3f9c... 저장됨, 발송 안 됨
-에이전트: "다음을 실행하세요: icloud-for-agents approve d_3f9c..."
-나:       $ icloud-for-agents approve d_3f9c...
+에이전트: "다음을 실행하세요: python3 -m icloud_for_agents approve"
+나:       $ python3 -m icloud_for_agents approve   # 대기 중인 초안을 골라줌
           (정확한 메시지가 표시됨)
           Send this message now? [y/N] y
           Sent. Message-ID: <...@yourdomain.com>
@@ -231,8 +231,8 @@ Python 3.10~3.13으로 실행합니다.
 
 ## 한계 (v0.1)
 
-- 반복 일정은 펼치지 않습니다. 반복 일정은 한 번(원본)만 `recurring: true`로 나오며, 예외
-  (EXDATE, 옮긴 일정)는 반영하지 않습니다.
+- 반복 일정은 날짜별로 펼칩니다(DAILY/WEEKLY/MONTHLY/YEARLY, INTERVAL, COUNT, UNTIL, BYDAY,
+  BYMONTHDAY, BYMONTH, EXDATE, 옮긴 일정). BYSETPOS 같은 드문 규칙과 RDATE는 경고와 함께 한 번만 나옵니다.
 - 시간대는 시스템 tz 데이터베이스를 씁니다. IANA가 아닌 `TZID`(예: Windows 이름)는 경고와
   함께 현지 시각 그대로 표시합니다.
 - 업그레이드된 미리 알림과 메모는 읽을 수 없습니다(위 참고).
@@ -247,7 +247,7 @@ Python 3.10~3.13으로 실행합니다.
 - 백엔드를 통한 **미리 알림과 메모 전체 지원**: macOS EventKit 도우미 또는 iCloud.com 웹 세션.
 - 여러 컴퓨터의 에이전트가 한 서버를 함께 쓰는 **원격 연결**(OAuth를 쓰는 Streamable HTTP).
 - 모든 도구 호출과 승인을 남기는 **감사 로그**.
-- 반복 일정 펼치기, 첨부 파일 내려받기, `In-Reply-To`/`References`를 붙인 답장.
+- 첨부 파일 내려받기, `In-Reply-To`/`References`를 붙인 답장.
 
 ## 라이선스
 

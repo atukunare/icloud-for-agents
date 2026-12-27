@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "icloud-for-agents"
-version = "0.1.2"
+version = "0.2.0"
 description = "Stdlib-only MCP server and Agent Skill for iCloud Mail, Calendar and Reminders: read-first, human-approved send."
 readme = "README.md"
 license = { text = "MIT" }

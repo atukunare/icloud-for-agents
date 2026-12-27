@@ -242,15 +242,15 @@ def t_calendar_events(ctx: Context, args: dict) -> dict:
     events = []
     for cal in cals:
         for _href, data in client.query(cal["url"], "VEVENT", start, end):
-            for ev in ics.parse_events(data, tz):
+            for ev in ics.expand_events(data, tz, start, end):
                 ev["calendar"] = cal["name"]
                 events.append(ev)
     events = ics.strip_sort(events)
     limit = int(args.get("limit", 200))
     notes = []
-    if any(e["recurring"] for e in events):
-        notes.append("Recurring events are returned once (their first occurrence/master); "
-                     "repeats are not expanded in v0.1.")
+    if any(any(w.startswith("recurrence not expanded") for w in e["warnings"]) for e in events):
+        notes.append("Some recurring events use rules this version cannot expand; "
+                     "they are returned once, as their first occurrence.")
     return {
         "timezone": str(tz),
         "start": start.isoformat(),
@@ -306,7 +306,7 @@ def t_draft_create(ctx: Context, args: dict) -> dict:
         out["icloud_drafts_error"] = save_error
     out["next_step"] = (
         "This draft has NOT been sent. Only the user can send it, by running this in their own "
-        "terminal: icloud-for-agents approve %s  (it expires at %s)." % (draft.id, draft.data["expires_at"]))
+        "terminal: python3 -m icloud_for_agents approve %s  (it expires at %s)." % (draft.id, draft.data["expires_at"]))
     return out
 
 
@@ -330,7 +330,7 @@ def t_mail_send(ctx: Context, args: dict) -> dict:
         "draft": detail,
         "message": (
             "Agents cannot send mail with icloud-for-agents. Ask the user to review and send it "
-            "themselves by running in their terminal: icloud-for-agents approve %s" % draft_id),
+            "themselves by running in their terminal: python3 -m icloud_for_agents approve %s" % draft_id),
     }
 
 
@@ -372,7 +372,7 @@ TOOLS: List[Tool] = [
          "List iCloud calendars that hold events (CalDAV).", _obj(), t_calendar_list, untrusted=True),
     Tool("calendar_list_events", "List events",
          "List events between start and end (YYYY-MM-DD or ISO 8601; default: today plus 7 days) "
-         "in DEFAULT_TIMEZONE. Recurring events are not expanded in v0.1.",
+         "in DEFAULT_TIMEZONE. Recurring events are expanded into occurrences.",
          _obj({
              "start": {"type": "string"},
              "end": {"type": "string"},
@@ -398,7 +398,7 @@ TOOLS: List[Tool] = [
     Tool("mail_draft_create", "Create a draft",
          "Save an email draft to the local outbox (and optionally to iCloud Drafts). It is NOT "
          "sent. The from_address must be in FROM_ADDRESSES. The user sends it by running "
-         "`icloud-for-agents approve <id>` themselves.",
+         "`python3 -m icloud_for_agents approve` themselves.",
          _obj({
              "to": {"type": ["array", "string"], "items": {"type": "string"}},
              "cc": {"type": ["array", "string"], "items": {"type": "string"}},

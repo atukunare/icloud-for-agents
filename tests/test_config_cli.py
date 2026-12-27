@@ -113,6 +113,18 @@ class ApproveTest(unittest.TestCase):
                            lambda s: tty, sender=self.sender)
         return code, out.getvalue()
 
+    def test_no_id_picks_the_only_pending_draft(self):
+        out = io.StringIO()
+        code = cli.approve(self.ctx, None, io.StringIO(), out, lambda p: "y",
+                           lambda s: True, sender=self.sender)
+        self.assertEqual(code, 0, out.getvalue())
+        self.assertEqual(len(self.sent), 1)
+        out = io.StringIO()
+        code = cli.approve(self.ctx, None, io.StringIO(), out, lambda p: "y",
+                           lambda s: True, sender=self.sender)
+        self.assertEqual(code, 1)
+        self.assertIn("No drafts are waiting", out.getvalue())
+
     def test_refuses_without_tty(self):
         code, out = self.run_approve(tty=False)
         self.assertEqual(code, 2)

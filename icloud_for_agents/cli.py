@@ -75,8 +75,8 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("send", help="agents: explains that only a human can send"); _add_json(p)
     p.add_argument("draft_id")
 
-    p = sub.add_parser("approve", help="HUMAN ONLY: review a draft and send it")
-    p.add_argument("draft_id")
+    p = sub.add_parser("approve", help="HUMAN ONLY: review a draft and send it (no id: pick from pending)")
+    p.add_argument("draft_id", nargs="?")
     p = sub.add_parser("discard", help="delete a pending draft")
     p.add_argument("draft_id")
     return parser
@@ -191,6 +191,25 @@ def approve(ctx: Context, draft_id: str, stdin: TextIO, stdout: TextIO,
                      "Refusing to send without a TTY.\n")
         return 2
     outbox = ctx.outbox()
+    if not draft_id:
+        pending = [d for d in outbox.list() if d.get("status") == "pending"]
+        if not pending:
+            stdout.write("No drafts are waiting for approval.\n")
+            return 1
+        if len(pending) == 1:
+            draft_id = pending[0]["id"]
+        else:
+            for i, d in enumerate(pending, 1):
+                stdout.write("%d) %s  to %s  \"%s\"\n" % (
+                    i, d["id"], ", ".join(d.get("to") or []), sanitize.reveal_invisible(d.get("subject", ""))[0]))
+            try:
+                choice = input_fn("Which draft? [1-%d] " % len(pending)).strip()
+            except EOFError:
+                choice = ""
+            if not choice.isdigit() or not 1 <= int(choice) <= len(pending):
+                stdout.write("Not sent.\n")
+                return 1
+            draft_id = pending[int(choice) - 1]["id"]
     try:
         draft = outbox.load(draft_id)
     except DraftError as exc:
@@ -275,7 +294,10 @@ def main(argv: Optional[List[str]] = None, ctx: Optional[Context] = None,
             args = {"to": ns.to, "cc": ns.cc, "subject": ns.subject, "body": _read_body(ns, stdin),
                     "from_address": ns.from_address,
                     "save_to_icloud_drafts": ns.save_to_icloud_drafts or None}
-            return _run_tool(ctx, "mail_draft_create", args, as_json, stdout)
+            rc = _run_tool(ctx, "mail_draft_create", args, as_json, stdout)
+            if rc == 0 and not as_json:
+                stdout.write("\nTo review and send it, run:  python3 -m icloud_for_agents approve\n")
+            return rc
         name, args = _tool_args(ns)
         return _run_tool(ctx, name, args, as_json, stdout)
     except ConfigError as exc:

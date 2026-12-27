@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] - 2026-12-28
+
+- Calendar: recurring events are expanded into occurrences in the requested range (RRULE subset with EXDATE and moved instances). Tested against real iCloud data shapes (yearly all-day, monthly by day).
+- `approve` without an id picks the pending draft (or lets you choose when there are several); `draft` prints the exact command to run next.
+
 ## [0.1.2] - 2026-12-28
 
 - `setup` validates the time zone and accepts city names (`shanghai` -> `Asia/Shanghai`).

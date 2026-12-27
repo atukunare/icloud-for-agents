@@ -9,7 +9,7 @@ Calendar and (legacy) Reminders, and **draft** email that only **you** can send.
 - **Read-first.** Mail folders are opened read-only and messages are fetched with
   `BODY.PEEK`, so reading never marks anything as read.
 - **Human-approved send.** The agent can create a draft. Only you can send it, by
-  running `icloud-for-agents approve <id>` in your terminal, from a custom-domain
+  running `python3 -m icloud_for_agents approve` in your terminal, from a custom-domain
   address you allowlisted.
 - **One install, any agent.** Claude Code, Codex, Cursor and any other MCP client on
   the same machine can use it. Agents with shell access can use the CLI as an Agent
@@ -180,8 +180,8 @@ Remote use over HTTP (one server for agents on other machines) is on the roadmap
 ```text
 agent:  mail_draft_create(to=["bob@example.com"], subject="Lunch", body="...")
         -> draft d_3f9c... saved, NOT sent
-agent:  "Run: icloud-for-agents approve d_3f9c..."
-you:    $ icloud-for-agents approve d_3f9c...
+agent:  "Run: python3 -m icloud_for_agents approve"
+you:    $ python3 -m icloud_for_agents approve   # picks the pending draft
         (the exact message is shown)
         Send this message now? [y/N] y
         Sent. Message-ID: <...@yourdomain.com>
@@ -239,8 +239,9 @@ with Python 3.10 to 3.13.
 
 ## Limitations (v0.1)
 
-- Recurring events are not expanded: a repeating event appears once (its master) with
-  `recurring: true`. Exceptions (EXDATE, moved instances) are not applied.
+- Recurring events are expanded (DAILY/WEEKLY/MONTHLY/YEARLY with INTERVAL, COUNT, UNTIL,
+  BYDAY, BYMONTHDAY, BYMONTH, EXDATE and moved instances). Rules with BYSETPOS or other
+  rarer parts, and RDATE, are returned once with a warning.
 - Time zones come from the system tz database; non-IANA `TZID`s (such as Windows names)
   are shown as local wall time with a warning.
 - Upgraded Reminders and Notes are not readable (see above).
@@ -258,7 +259,7 @@ with Python 3.10 to 3.13.
 - **Remote transport** (Streamable HTTP with OAuth) so several agents on different
   machines can share one server.
 - **Audit log** of every tool call and every approval.
-- Recurrence expansion, attachment download, replies with `In-Reply-To`/`References`.
+- Attachment download, replies with `In-Reply-To`/`References`.
 
 ## License
 

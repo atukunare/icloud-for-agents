@@ -1,9 +1,8 @@
 """Minimal iCalendar (RFC 5545) parsing for VEVENT and VTODO.
 
 Deliberately small: summary, start, end, location, all-day, status, and
-whether the event repeats. Recurrence rules (RRULE/RDATE/EXDATE) are NOT
-expanded in v0.1; a recurring event is returned once, as its master, with
-``recurring: true``.
+whether the event repeats. ``expand_events`` expands RRULE (see rrule.py)
+with EXDATE and RECURRENCE-ID overrides; RDATE is not expanded.
 """
 
 from __future__ import annotations
@@ -94,6 +93,9 @@ class Component:
             if n == name:
                 return params, value
         return None
+
+    def get_all(self, name: str) -> List[Tuple[Dict[str, str], str]]:
+        return [(params, value) for n, params, value in self.props if n == name]
 
     def has(self, name: str) -> bool:
         return any(n == name for n, _, _ in self.props)
@@ -289,3 +291,83 @@ def strip_sort(items: List[dict]) -> List[dict]:
     for item in items:
         item.pop("_sort", None)
     return items
+
+
+def _component_start(comp: Component, display_tz: Optional[tzinfo]) -> Optional[DateLike]:
+    got = comp.get("DTSTART")
+    if not got:
+        return None
+    value, _all_day, _warn = parse_datetime(got[1], got[0], display_tz)
+    return value
+
+
+def _exdates(comp: Component, display_tz: Optional[tzinfo]) -> List[DateLike]:
+    out: List[DateLike] = []
+    for params, value in comp.get_all("EXDATE"):
+        for part in value.split(","):
+            v, _a, _w = parse_datetime(part, params, display_tz)
+            if v is not None:
+                out.append(v)
+    return out
+
+
+def _shift(ev: dict, start: DateLike, master_start: DateLike, display_tz: Optional[tzinfo]) -> dict:
+    occ = dict(ev)
+    delta = start - master_start if type(start) is type(master_start) else timedelta(0)
+    occ["start"] = to_iso(start, display_tz)
+    if ev.get("_end_value") is not None:
+        occ["end"] = to_iso(ev["_end_value"] + delta, display_tz)
+    occ["_sort"] = _sort_key(start)
+    occ["recurrence_id"] = to_iso(start, display_tz)
+    return occ
+
+
+def expand_events(ics_text: str, display_tz: Optional[tzinfo], window_start: datetime,
+                  window_end: datetime) -> List[dict]:
+    """Events in the window, with recurring events expanded into occurrences."""
+    from . import rrule
+    masters, overrides, singles = [], {}, []
+    for root in parse_components(ics_text):
+        for comp in root.walk():
+            if comp.name != "VEVENT":
+                continue
+            ev = event_from_component(comp, display_tz)
+            if comp.has("RECURRENCE-ID"):
+                rid = comp.get("RECURRENCE-ID")
+                rv, _a, _w = parse_datetime(rid[1], rid[0], display_tz)
+                overrides[(ev["uid"], _sort_key(rv))] = ev
+            elif comp.has("RRULE"):
+                masters.append((comp, ev))
+            else:
+                singles.append(ev)
+    out = list(singles)
+    for comp, ev in masters:
+        start = _component_start(comp, display_tz)
+        end_got = comp.get("DTEND")
+        end_value = parse_datetime(end_got[1], end_got[0], display_tz)[0] if end_got else None
+        if end_value is None and start is not None:
+            dur = parse_duration(comp.get("DURATION")[1]) if comp.get("DURATION") else None
+            end_value = start + dur if dur else (start + timedelta(days=1) if not isinstance(start, datetime) else start)
+        duration = (end_value - start) if (start is not None and end_value is not None
+                                           and type(end_value) is type(start)) else timedelta(0)
+        ev["_end_value"] = end_value
+        try:
+            ws = window_start - duration if isinstance(start, datetime) else (window_start.date() - duration)
+            we = window_end if isinstance(start, datetime) else window_end.date()
+            occs = rrule.expand(start, comp.get("RRULE")[1], ws, we, _exdates(comp, display_tz))
+        except (rrule.UnsupportedRule, TypeError, ValueError) as exc:
+            ev.pop("_end_value", None)
+            ev["warnings"] = ev["warnings"] + ["recurrence not expanded: %s" % exc]
+            out.append(ev)
+            continue
+        for occ_start in occs:
+            key = (ev["uid"], _sort_key(occ_start))
+            if key in overrides:
+                out.append(overrides.pop(key))
+            else:
+                occ = _shift(ev, occ_start, start, display_tz)
+                occ.pop("_end_value", None)
+                out.append(occ)
+    lo, hi = _sort_key(window_start), _sort_key(window_end)
+    out.extend(ev for ev in overrides.values() if lo <= ev.get("_sort", "") < hi)
+    return out

@@ -138,7 +138,7 @@ class ServerTest(unittest.TestCase):
         draft = res["structuredContent"]
         self.assertEqual(draft["from"], "hi@example.dev")
         self.assertTrue(draft["saved_to_icloud_drafts"])
-        self.assertIn("icloud-for-agents approve %s" % draft["id"], draft["next_step"])
+        self.assertIn("icloud_for_agents approve %s" % draft["id"], draft["next_step"])
         sent = self.call("mail_send", {"draft_id": draft["id"]})["result"]["structuredContent"]
         self.assertFalse(sent["sent"])
         self.assertEqual(sent["status"], "approval_required")

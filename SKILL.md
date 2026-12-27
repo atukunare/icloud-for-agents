@@ -45,9 +45,9 @@ may contain non-ASCII text (for example Korean) per search.
 `read` returns `page`, `total_pages` and `has_more`; ask for the next page only if
 the user needs more.
 
-`events` uses the user's `DEFAULT_TIMEZONE`. Recurring events appear once with
-`"recurring": true`; say so when it matters ("this repeats weekly; only the
-first occurrence is listed").
+`events` uses the user's `DEFAULT_TIMEZONE`. Recurring events are expanded into
+their occurrences in the range (`"recurring": true`); a rule that cannot be
+expanded comes back once with a warning, so say so when it matters.
 
 `draft` options: `--to` (repeatable), `--cc` (repeatable), `--subject`,
 `--body` or `--body-file`, `--from` (must be one of the user's configured
@@ -57,7 +57,7 @@ first occurrence is listed").
 
 1. Write the draft with the user and create it with `draft`.
 2. Show the user the recipients, subject and body.
-3. Tell them: "To send it, run `icloud-for-agents approve <id>` in your terminal.
+3. Tell them: "To send it, run `python3 -m icloud_for_agents approve` in your terminal.
    It shows the exact message and asks you to confirm. The draft expires in 24 hours."
 
 ## Not available in v0.1
