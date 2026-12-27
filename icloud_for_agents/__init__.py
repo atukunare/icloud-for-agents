@@ -4,5 +4,5 @@ Read-first access to iCloud Mail, Calendar and (legacy) Reminders, plus a
 human-approved send path. No third-party dependencies.
 """
 
-__version__ = "0.1.1"
+__version__ = "0.1.2"
 SERVER_NAME = "icloud-for-agents"

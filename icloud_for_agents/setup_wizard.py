@@ -62,6 +62,26 @@ def write_config(path: Path, text: str) -> None:
     os.chmod(path, 0o600)
 
 
+def resolve_timezone(value: str) -> Optional[str]:
+    """Return a valid IANA zone for `value` ("Asia/Seoul", "seoul", "shanghai"), or None."""
+    value = value.strip()
+    if not value:
+        return None
+    try:
+        from zoneinfo import ZoneInfo, available_timezones
+    except ImportError:  # pragma: no cover
+        return value
+    try:
+        ZoneInfo(value)
+        return value
+    except Exception:
+        pass
+    key = value.lower().replace(" ", "_")
+    matches = sorted(z for z in available_timezones()
+                     if z.lower() == key or z.lower().endswith("/" + key))
+    return matches[0] if len(matches) == 1 else None
+
+
 def _ask(input_fn: Callable[[str], str], prompt: str, default: str = "") -> str:
     shown = "%s [%s]: " % (prompt, default) if default else "%s: " % prompt
     value = input_fn(shown).strip()
@@ -100,7 +120,11 @@ def run_setup(stdout: TextIO = sys.stdout,
         w("  Ignoring invalid addresses: %s\n" % ", ".join(bad))
         from_addresses = [a for a in from_addresses if a not in bad] or [username]
 
-    timezone = _ask(input_fn, "Time zone", "Asia/Seoul")
+    while True:
+        timezone = resolve_timezone(_ask(input_fn, "Time zone (IANA, e.g. Asia/Seoul)", "Asia/Seoul"))
+        if timezone:
+            break
+        w("  Unknown time zone. Use a name like Asia/Seoul or Asia/Shanghai.\n")
 
     if use_keychain is None:
         use_keychain = keychain_available()
@@ -120,7 +144,7 @@ def run_setup(stdout: TextIO = sys.stdout,
     if error:
         w("Login failed: %s\nRun `icloud-for-agents setup` again to fix it.\n" % error)
         return 1
-    w("Login OK. Try: icloud-for-agents search --limit 5\n")
+    w("Login OK (time zone %s). Try: python3 -m icloud_for_agents search --limit 5" % timezone + "\n")
     return 0
 
 

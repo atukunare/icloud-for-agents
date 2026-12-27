@@ -50,5 +50,14 @@ class SetupWizardTest(unittest.TestCase):
         self.assertIn("Login failed", out)
 
 
+class TimezoneTest(unittest.TestCase):
+    def test_resolve(self):
+        from icloud_for_agents.setup_wizard import resolve_timezone
+        self.assertEqual(resolve_timezone("Asia/Seoul"), "Asia/Seoul")
+        self.assertEqual(resolve_timezone("shanghai"), "Asia/Shanghai")
+        self.assertEqual(resolve_timezone("Seoul"), "Asia/Seoul")
+        self.assertIsNone(resolve_timezone("nowhere-land"))
+
+
 if __name__ == "__main__":
     unittest.main()
