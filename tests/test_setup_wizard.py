@@ -19,7 +19,8 @@ class SetupWizardTest(unittest.TestCase):
             calls.append(cmd); return FakeProc(keychain_rc)
         out = io.StringIO()
         rc = run_setup(stdout=out, input_fn=lambda _p: next(answers), password_fn=lambda _p: next(pws),
-                       runner=runner, use_keychain=use_keychain, test_login=lambda: login_error, path=path)
+                       runner=runner, use_keychain=use_keychain, test_login=lambda: login_error, path=path,
+                       platform="linux")
         return rc, path, out.getvalue(), calls
 
     def test_keychain_flow(self):

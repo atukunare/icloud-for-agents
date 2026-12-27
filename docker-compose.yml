@@ -1,0 +1,41 @@
+# Linux server / VPS deployment.
+#
+#   cp .env.example .env      # fill in ICLOUD_USERNAME, ICLOUD_APP_PASSWORD, MCP_HTTP_TOKEN, ...
+#   chmod 600 .env
+#   docker compose up -d                      # server only, on 127.0.0.1:8765
+#   docker compose --profile tunnel up -d     # + Cloudflare Tunnel (needs TUNNEL_TOKEN)
+#
+# Send a draft yourself:  docker compose exec icloud-mcp python -m icloud_for_agents approve
+services:
+  icloud-mcp:
+    build: .
+    image: icloud-for-agents:0.3.0
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      ICLOUD_FOR_AGENTS_HOME: /data
+    volumes:
+      - icloud-data:/data          # outbox, audit.jsonl, optional config.env
+    ports:
+      - "127.0.0.1:8765:8765"      # localhost only; HTTPS comes from the tunnel or your proxy
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+
+  cloudflared:
+    profiles: ["tunnel"]
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?set TUNNEL_TOKEN in .env (Cloudflare Zero Trust > Networks > Tunnels)}
+    # In the Cloudflare dashboard, give the tunnel a public hostname
+    # (e.g. mcp.example.com) with service http://icloud-mcp:8765
+    depends_on:
+      - icloud-mcp
+
+volumes:
+  icloud-data:

@@ -30,7 +30,21 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", metavar="<command>")
 
     sub.add_parser("setup", help="first-run setup: enter Apple ID and app-specific password")
-    sub.add_parser("serve", help="run the MCP server on stdio")
+    p = sub.add_parser("serve", help="run the MCP server (stdio, or --http for remote assistants)")
+    p.add_argument("--http", action="store_true", help="streamable HTTP on POST /mcp instead of stdio")
+    p.add_argument("--host", help="bind address (default 127.0.0.1)")
+    p.add_argument("--port", type=int, help="port (default 8765)")
+    p.add_argument("--allow-remote-bind", action="store_true", default=None,
+                   help="allow a non-loopback --host such as 0.0.0.0 (put HTTPS in front!)")
+    p = sub.add_parser("token", help="create a new bearer token for the HTTP server and print it once")
+    p = sub.add_parser("install-service", help="macOS: run `serve --http` in the background (launchd)")
+    p.add_argument("--port", type=int, default=8765)
+    p.add_argument("--tunnel", action="store_true",
+                   help="also run a Cloudflare quick tunnel (needs cloudflared)")
+    sub.add_parser("uninstall-service", help="macOS: stop and remove the launchd services")
+    sub.add_parser("url", help="print the current Cloudflare quick-tunnel URL for the assistant")
+    p = sub.add_parser("briefing", help="today's and upcoming events, due reminders, unread mail"); _add_json(p)
+    p.add_argument("--days", type=int, default=3)
     p = sub.add_parser("tools", help="print the MCP tool list"); _add_json(p)
     p = sub.add_parser("status", help="show configuration (never the password)"); _add_json(p)
     p = sub.add_parser("doctor", help="check config file permissions and password source"); _add_json(p)
@@ -60,7 +74,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--list", dest="list_name")
     p.add_argument("--include-completed", action="store_true")
     p.add_argument("--limit", type=int)
-    p = sub.add_parser("notes", help="list notes (not available in v0.1)"); _add_json(p)
+    p = sub.add_parser("notes", help="list notes (macOS backend)"); _add_json(p)
+    p.add_argument("--folder"); p.add_argument("--limit", type=int)
+    p = sub.add_parser("note", help="read a note by id (macOS backend)"); _add_json(p)
+    p.add_argument("id"); p.add_argument("--page", type=int, default=1)
 
     p = sub.add_parser("draft", help="create a draft in the local outbox (does not send)"); _add_json(p)
     p.add_argument("--to", action="append", required=True)
@@ -70,10 +87,18 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--body-file")
     p.add_argument("--from", dest="from_address")
     p.add_argument("--save-to-icloud-drafts", action="store_true")
+    p = sub.add_parser("reply", help="create a reply draft to a message (does not send)"); _add_json(p)
+    p.add_argument("uid", type=int)
+    p.add_argument("--folder", default="INBOX")
+    p.add_argument("--body", help="reply text; use --body-file - to read stdin")
+    p.add_argument("--body-file")
+    p.add_argument("--from", dest="from_address")
+    p.add_argument("--all", dest="reply_all", action="store_true", help="reply to all")
     p = sub.add_parser("drafts", help="list pending drafts"); _add_json(p)
     p.add_argument("--include-expired", action="store_true")
-    p = sub.add_parser("send", help="agents: explains that only a human can send"); _add_json(p)
+    p = sub.add_parser("send", help="agents: send a confirmed draft if ALLOW_AGENT_SEND=true"); _add_json(p)
     p.add_argument("draft_id")
+    p.add_argument("--sha256")
 
     p = sub.add_parser("approve", help="HUMAN ONLY: review a draft and send it (no id: pick from pending)")
     p.add_argument("draft_id", nargs="?")
@@ -102,11 +127,15 @@ def _tool_args(ns: argparse.Namespace) -> tuple:
         return "reminders_list", {"list": ns.list_name, "include_completed": ns.include_completed,
                                   "limit": ns.limit}
     if c == "notes":
-        return "notes_list", {}
+        return "notes_list", {"folder": ns.folder, "limit": ns.limit}
+    if c == "note":
+        return "notes_read", {"id": ns.id, "page": ns.page}
+    if c == "briefing":
+        return "briefing", {"days": ns.days}
     if c == "drafts":
         return "mail_draft_list", {"include_expired": ns.include_expired}
     if c == "send":
-        return "mail_send", {"draft_id": ns.draft_id}
+        return "mail_send", {"draft_id": ns.draft_id, "sha256": ns.sha256}
     if c == "status":
         return "icloud_status", {}
     raise ValueError(c)
@@ -170,6 +199,14 @@ def _doctor(ctx: Context, as_json: bool, stdout: TextIO) -> int:
                        "detail": ", ".join(cfg.allowed_from()) or "none"})
         checks.append({"check": "DEFAULT_TIMEZONE", "ok": ctx.display_tz() is not None,
                        "detail": cfg.default_timezone})
+        from .config import http_token_source
+        checks.append({"check": "HTTP token (remote access, optional)", "ok": True,
+                       "detail": http_token_source(cfg)})
+        checks.append({"check": "agent send", "ok": True,
+                       "detail": ("ENABLED (max %d recipients, %d/hour, allowlist: %s)"
+                                  % (cfg.max_recipients, cfg.max_sends_per_hour,
+                                     ", ".join(cfg.send_allowlist) or "any")
+                                  if cfg.allow_agent_send else "disabled (human approve only)")})
     except ConfigError as exc:
         checks.append({"check": "config", "ok": False, "detail": str(exc)})
     ok = all(c["ok"] for c in checks)
@@ -180,6 +217,55 @@ def _doctor(ctx: Context, as_json: bool, stdout: TextIO) -> int:
             stdout.write("[%s] %s: %s\n" % ("ok" if c["ok"] else "!!", c["check"], c["detail"]))
         stdout.write("No network checks are made by doctor.\n")
     return 0 if ok else 1
+
+
+def _remote_command(ns: argparse.Namespace, stdout: TextIO) -> int:
+    from . import service
+    w = stdout.write
+    try:
+        if ns.command == "token":
+            token = service.generate_token()
+            where = service.store_token(token)
+            w("New HTTP token (saved to %s). It is shown only once:\n\n    %s\n\n" % (where, token))
+            w("Give it to your assistant as the Bearer token. The old token no longer works.\n")
+            if service.restart_server_service():
+                w("Restarted the background service so it uses the new token.\n")
+            else:
+                w("Restart `serve --http` (or the service) so it uses the new token.\n")
+            return 0
+        if ns.command == "install-service":
+            path = service.install_server_service(ns.port)
+            w("Installed and started: %s\nLogs: %s\n" % (path, service.logs_dir() / "server.log"))
+            if ns.tunnel:
+                cf = service.find_cloudflared()
+                if not cf:
+                    w("cloudflared not found. Install it with: brew install cloudflared\n")
+                    return 1
+                tpath = service.install_tunnel_service(cf, ns.port)
+                w("Installed and started: %s\n" % tpath)
+                url = service.wait_for_tunnel_url()
+                w(("Assistant URL: %s/mcp\n" % url) if url else
+                  "No tunnel URL yet; run `python3 -m icloud_for_agents url` in a minute.\n")
+            return 0
+        if ns.command == "uninstall-service":
+            removed = service.uninstall_services()
+            for p in removed:
+                w("Removed %s\n" % p)
+            if not removed:
+                w("No launchd services were installed (%s).\n" % service.plist_path())
+            return 0
+        if ns.command == "url":
+            url = service.read_tunnel_url()
+            if not url:
+                w("No quick-tunnel URL found in %s. Is the tunnel running? "
+                  "(python3 -m icloud_for_agents install-service --tunnel)\n" % service.tunnel_log_path())
+                return 1
+            w("%s/mcp\n" % url)
+            return 0
+    except (service.ServiceError, ConfigError, OSError) as exc:
+        w("error: %s\n" % exc)
+        return 1
+    return 2
 
 
 def approve(ctx: Context, draft_id: str, stdin: TextIO, stdout: TextIO,
@@ -239,6 +325,12 @@ def approve(ctx: Context, draft_id: str, stdin: TextIO, stdout: TextIO,
         password = ctx.password()
         message_id = sender(cfg, password, draft.to_mime(), addr_only(draft.data["from"]),
                             draft.recipients())
+        try:
+            ctx.audit().append(result="sent", sent_by="human", draft_id=draft.id,
+                               **{"from": addr_only(draft.data["from"])}, to=draft.recipients(),
+                               subject=draft.data["subject"], message_id=message_id)
+        except OSError:
+            pass
         outbox.mark_sent(draft, message_id)
     except (DraftError, ConfigError, SendError) as exc:
         stdout.write(sanitize.scrub("error: %s\nNot sent.\n" % exc))
@@ -263,8 +355,13 @@ def main(argv: Optional[List[str]] = None, ctx: Optional[Context] = None,
         from .setup_wizard import run_setup
         return run_setup(stdout=stdout)
     if ns.command == "serve":
+        if ns.http:
+            from .http_server import serve_http
+            return serve_http(ns.host, ns.port, ns.allow_remote_bind)
         from .server import main as serve_main
         return serve_main()
+    if ns.command in ("token", "install-service", "uninstall-service", "url"):
+        return _remote_command(ns, stdout)
     ctx = ctx or Context()
     as_json = getattr(ns, "json", False)
     try:
@@ -290,6 +387,13 @@ def main(argv: Optional[List[str]] = None, ctx: Optional[Context] = None,
                 return 1
             stdout.write("Discarded %s\n" % ns.draft_id)
             return 0
+        if ns.command == "reply":
+            args = {"uid": ns.uid, "folder": ns.folder, "body": _read_body(ns, stdin),
+                    "from_address": ns.from_address, "reply_all": ns.reply_all or None}
+            rc = _run_tool(ctx, "mail_reply", args, as_json, stdout)
+            if rc == 0 and not as_json:
+                stdout.write("\nTo review and send it, run:  python3 -m icloud_for_agents approve\n")
+            return rc
         if ns.command == "draft":
             args = {"to": ns.to, "cc": ns.cc, "subject": ns.subject, "body": _read_body(ns, stdin),
                     "from_address": ns.from_address,

@@ -32,5 +32,5 @@ class NotesBackend:
     def list_notes(self, folder: Optional[str] = None, limit: int = 50) -> List[dict]:
         raise NotImplementedError
 
-    def read_note(self, note_id: str) -> dict:
+    def read_note(self, note_id: str, page: int = 1) -> dict:
         raise NotImplementedError

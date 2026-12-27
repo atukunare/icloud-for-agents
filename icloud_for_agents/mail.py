@@ -460,6 +460,31 @@ class ImapMailbox:
         return {"folder": folder, "folder_message_count": exists, "total_matches": total,
                 "returned": len(messages), "messages": messages}
 
+    def fetch_raw(self, folder: str, uid: int) -> bytes:
+        """RFC 822 bytes of one message (first 5 MB of very large ones). Uses BODY.PEEK."""
+        self._examine(folder)
+        conn = self.connect()
+        typ, data = conn.uid("FETCH", str(int(uid)), "(UID RFC822.SIZE)")
+        recs = [r for r in (parse_fetch_response(data) if typ == "OK" else []) if r["uid"] == int(uid)]
+        if not recs:
+            raise MailError("message uid %s not found in %r" % (uid, folder))
+        section = ("BODY.PEEK[]<0.%d>" % PARTIAL_FETCH
+                   if (recs[0]["size"] or 0) > MAX_FULL_FETCH else "BODY.PEEK[]")
+        typ, data = conn.uid("FETCH", str(int(uid)), "(UID %s)" % section)
+        if typ != "OK":
+            raise MailError("FETCH failed")
+        recs = [r for r in parse_fetch_response(data) if r["uid"] == int(uid) and r["literal"]]
+        if not recs:
+            raise MailError("message uid %s has no body" % uid)
+        return recs[0]["literal"]
+
+    def unread_count(self, folder: str = "INBOX") -> int:
+        self._examine(folder)
+        typ, data = self.connect().uid("SEARCH", "UNSEEN")
+        if typ != "OK":
+            raise MailError("SEARCH failed")
+        return len(b" ".join(d for d in data if d).split())
+
     def read(self, folder: str, uid: int, page: int = 1) -> dict:
         self._examine(folder)
         conn = self.connect()

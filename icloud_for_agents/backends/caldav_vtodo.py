@@ -15,7 +15,8 @@ from .base import BackendUnavailable, RemindersBackend
 UPGRADED_NOTE = (
     "Only legacy (non-upgraded) Reminders lists are visible over CalDAV. Lists upgraded "
     "to the new Reminders format (iOS 13+) are not exposed by Apple over any public "
-    "protocol, so they are missing here. A full Reminders backend is on the roadmap."
+    "protocol, so they are missing here. For all lists, run on a Mac with "
+    "ICLOUD_REMINDERS_BACKEND=eventkit (the macOS backend)."
 )
 
 

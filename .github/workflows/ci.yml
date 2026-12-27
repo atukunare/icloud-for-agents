@@ -28,3 +28,17 @@ jobs:
         run: |
           python -m icloud_for_agents --version
           python -m icloud_for_agents tools --json > /dev/null
+      - name: HTTP smoke test
+        env:
+          ICLOUD_FOR_AGENTS_HOME: ${{ runner.temp }}/ifa-http
+          MCP_HTTP_TOKEN: ci-token-0123456789abcdef
+        run: |
+          python -m icloud_for_agents serve --http --port 18765 &
+          PID=$!
+          sleep 2
+          curl -fsS http://127.0.0.1:18765/healthz
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:18765/mcp -d '{}')" = 401
+          curl -fsS -X POST http://127.0.0.1:18765/mcp -H "Authorization: Bearer $MCP_HTTP_TOKEN" \
+            -H 'Content-Type: application/json' \
+            -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | grep -q mail_reply
+          kill $PID

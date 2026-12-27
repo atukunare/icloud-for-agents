@@ -110,6 +110,19 @@ def normalize_addresses(value: Union[None, str, Iterable[str]], field: str) -> L
     return out
 
 
+_MSGID_RE = re.compile(r"<[^<>\s]{1,250}>")
+
+
+def _msgid_header(value: Optional[str], field: str) -> Optional[str]:
+    """Keep only well-formed <message-id> tokens (max 20, newest last)."""
+    if not value:
+        return None
+    if not isinstance(value, str):
+        raise DraftError("%s must be a string" % field)
+    ids = _MSGID_RE.findall(value)
+    return " ".join(ids[-20:]) or None
+
+
 def addr_only(value: str) -> str:
     return parseaddr(value)[1]
 
@@ -117,6 +130,11 @@ def addr_only(value: str) -> str:
 def canonical_content(d: dict) -> bytes:
     fields = {k: d[k] for k in ("id", "from", "to", "cc", "subject", "body",
                                 "created_at", "expires_at")}
+    # Reply headers are part of the hash when present (absent in pre-0.3 drafts,
+    # so their hashes stay valid).
+    for key in ("in_reply_to", "references"):
+        if d.get(key):
+            fields[key] = d[key]
     return json.dumps(fields, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
 
 
@@ -141,12 +159,15 @@ class Draft:
                                         "created_at", "expires_at", "sha256")}
         d["saved_to_icloud_drafts"] = self.data.get("saved_to_icloud_drafts", False)
         d["status"] = self.data.get("status", "pending")
+        for key in ("in_reply_to", "references"):
+            if self.data.get(key):
+                d[key] = self.data[key]
         return d
 
     def recipients(self) -> List[str]:
         return [addr_only(a) for a in self.data["to"] + self.data["cc"]]
 
-    def to_mime(self) -> EmailMessage:
+    def to_mime(self, mailer: str = "icloud-for-agents (human-approved)") -> EmailMessage:
         msg = EmailMessage()
         msg["From"] = self.data["from"]
         msg["To"] = ", ".join(self.data["to"])
@@ -156,7 +177,11 @@ class Draft:
         msg["Date"] = formatdate(localtime=False)
         domain = addr_only(self.data["from"]).rpartition("@")[2] or None
         msg["Message-ID"] = make_msgid(domain=domain)
-        msg["X-Mailer"] = "icloud-for-agents (human-approved)"
+        if self.data.get("in_reply_to"):
+            msg["In-Reply-To"] = self.data["in_reply_to"]
+        if self.data.get("references"):
+            msg["References"] = self.data["references"]
+        msg["X-Mailer"] = mailer
         msg.set_content(self.data["body"])
         return msg
 
@@ -184,6 +209,10 @@ class Draft:
             lines.append("Cc:       %s" % show(", ".join(self.data["cc"])))
         lines += [
             "Subject:  %s" % show(self.data["subject"]),
+        ]
+        if self.data.get("in_reply_to"):
+            lines.append("Reply to: %s" % show(self.data["in_reply_to"]))
+        lines += [
             "Expires:  %s" % self.data["expires_at"],
             "SHA-256:  %s" % self.sha256,
             "-" * 72,
@@ -226,7 +255,8 @@ class Outbox:
             raise
 
     def create(self, to, subject: str, body: str, from_address: str,
-               allowed_from: List[str], cc=None) -> Draft:
+               allowed_from: List[str], cc=None, in_reply_to: Optional[str] = None,
+               references: Optional[str] = None) -> Draft:
         to_list = normalize_addresses(to, "to")
         cc_list = normalize_addresses(cc, "cc")
         if not to_list:
@@ -248,6 +278,8 @@ class Outbox:
             raise DraftError(
                 "from_address %s is not in FROM_ADDRESSES (allowed: %s)"
                 % (from_addr, ", ".join(allowed) or "none configured"))
+        in_reply_to = _msgid_header(in_reply_to, "in_reply_to")
+        references = _msgid_header(references, "references")
         now = self.clock().replace(microsecond=0)
         data = {
             "id": "d_" + secrets.token_hex(8),
@@ -261,6 +293,10 @@ class Outbox:
             "status": "pending",
             "saved_to_icloud_drafts": False,
         }
+        if in_reply_to:
+            data["in_reply_to"] = in_reply_to
+        if references:
+            data["references"] = references
         data["sha256"] = content_hash(data)
         self._write(self._path(data["id"]), data)
         return Draft(data)
@@ -305,8 +341,9 @@ class Outbox:
             raise DraftIntegrityError("draft %s changed since it was shown; refusing" % draft_id)
         return draft
 
-    def mark_sent(self, draft: Draft, smtp_message_id: str) -> None:
+    def mark_sent(self, draft: Draft, smtp_message_id: str, sent_by: str = "human") -> None:
         draft.data["status"] = "sent"
+        draft.data["sent_by"] = sent_by
         draft.data["sent_at"] = _fmt_time(self.clock())
         draft.data["message_id"] = smtp_message_id
         _ensure_dir(self.sent_dir)

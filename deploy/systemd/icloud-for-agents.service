@@ -1,0 +1,53 @@
+# systemd unit for a Linux server / VPS (no Docker).
+#
+#   sudo useradd --system --home /var/lib/icloud-for-agents --shell /usr/sbin/nologin icloud
+#   sudo git clone https://github.com/atukunare/icloud-for-agents /opt/icloud-for-agents
+#   sudo install -d -m 700 /etc/icloud-for-agents
+#   sudo install -m 600 /opt/icloud-for-agents/.env.example /etc/icloud-for-agents/env   # then edit it
+#   sudo cp /opt/icloud-for-agents/deploy/systemd/icloud-for-agents.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now icloud-for-agents
+#   curl http://127.0.0.1:8765/healthz
+#
+# It listens on 127.0.0.1:8765 only. Put HTTPS in front (cloudflared, Caddy, nginx).
+# Send a draft yourself (same user, env and state directory as the service):
+#   sudo systemd-run --pty --quiet --uid=icloud --gid=icloud \
+#     -p EnvironmentFile=/etc/icloud-for-agents/env \
+#     -E ICLOUD_FOR_AGENTS_HOME=/var/lib/icloud-for-agents \
+#     --working-directory=/opt/icloud-for-agents /usr/bin/python3 -m icloud_for_agents approve
+[Unit]
+Description=icloud-for-agents remote MCP server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=icloud
+Group=icloud
+WorkingDirectory=/opt/icloud-for-agents
+EnvironmentFile=/etc/icloud-for-agents/env
+Environment=ICLOUD_FOR_AGENTS_HOME=/var/lib/icloud-for-agents
+Environment=PYTHONUNBUFFERED=1
+StateDirectory=icloud-for-agents
+StateDirectoryMode=0700
+ExecStart=/usr/bin/python3 -m icloud_for_agents serve --http --host 127.0.0.1 --port 8765
+Restart=on-failure
+RestartSec=5
+
+# Hardening
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+CapabilityBoundingSet=
+ReadWritePaths=/var/lib/icloud-for-agents
+
+[Install]
+WantedBy=multi-user.target
