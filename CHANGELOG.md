@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.1] - 2026-12-28
+
+### Fixed
+- Quick tunnel no longer picks up an existing `~/.cloudflared/config.yml` (its ingress rules turned every request into an empty 404); it uses its own config file and HTTP/2.
+- `setup` and `install-service` choose a free port when 8765 is taken by another app, save it as `MCP_HTTP_PORT`, and the health check now verifies it is this server answering.
+
 ## [0.3.0] - 2026-12-28
 
 ### Added

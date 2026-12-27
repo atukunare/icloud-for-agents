@@ -226,6 +226,13 @@ def setup_remote(path: Path, stdout: TextIO, input_fn: Callable[[str], str], is_
         w("\n" + credentials_box(None, token) + "\n")
         return 0
 
+    chooser = getattr(remote_ops, "pick_port", None)
+    if chooser is not None:
+        chosen = chooser(port)
+        if chosen != port:
+            w("Port %d is used by another app; using port %d instead.\n" % (port, chosen))
+            port = chosen
+        update_config_file(path, {"MCP_HTTP_PORT": str(port)})
     try:
         plist = remote_ops.install_server(port)
         w("Installed and started the background service: %s\n" % plist)

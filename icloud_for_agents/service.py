@@ -113,12 +113,33 @@ def server_plist(port: int = DEFAULT_HTTP_PORT, python: Optional[str] = None,
     }
 
 
+def quick_tunnel_config_path() -> Path:
+    return config_mod.home_dir() / "cloudflared-quick.yml"
+
+
+def write_quick_tunnel_config(path: Optional[Path] = None) -> Path:
+    """An almost empty cloudflared config.
+
+    Without --config, cloudflared reads ~/.cloudflared/config.yml. If the user already has a
+    named tunnel there, its ingress rules (usually ending in http_status:404) take over the
+    quick tunnel and every request gets an empty 404. Pointing at our own file avoids that.
+    """
+    path = path or quick_tunnel_config_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("# Used by icloud-for-agents for its Cloudflare quick tunnel.\n"
+                    "no-autoupdate: true\n", encoding="utf-8")
+    return path
+
+
 def tunnel_plist(cloudflared: str, port: int = DEFAULT_HTTP_PORT,
-                 log_dir: Optional[Path] = None) -> dict:
+                 log_dir: Optional[Path] = None, config_file: Optional[Path] = None) -> dict:
     log_dir = log_dir or logs_dir()
+    config_file = config_file or quick_tunnel_config_path()
     return {
         "Label": TUNNEL_LABEL,
-        "ProgramArguments": [cloudflared, "tunnel", "--no-autoupdate", "--url",
+        # http2: QUIC (UDP 7844) is often blocked or flaky on home networks.
+        "ProgramArguments": [cloudflared, "tunnel", "--config", str(config_file),
+                             "--protocol", "http2", "--no-autoupdate", "--url",
                              "http://127.0.0.1:%d" % int(port)],
         "EnvironmentVariables": {"PATH": SERVICE_PATH},
         "RunAtLoad": True,
@@ -170,7 +191,8 @@ def install_tunnel_service(cloudflared: str, port: int = DEFAULT_HTTP_PORT,
     log = tunnel_log_path()
     log.parent.mkdir(parents=True, exist_ok=True)
     log.write_text("")  # start fresh so the URL we read is the new one
-    return load_plist(tunnel_plist(cloudflared, port), directory, runner, platform)
+    cfg = write_quick_tunnel_config()
+    return load_plist(tunnel_plist(cloudflared, port, config_file=cfg), directory, runner, platform)
 
 
 def uninstall_services(directory: Optional[Path] = None, runner: Runner = _run,
@@ -226,13 +248,41 @@ def wait_for_tunnel_url(path: Optional[Path] = None, timeout: float = 45.0,
         waited += 1.0
 
 
+def port_is_free(port: int, host: str = "127.0.0.1") -> bool:
+    import socket
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        try:
+            sock.bind((host, int(port)))
+            return True
+        except OSError:
+            return False
+
+
+def is_our_server(port: int) -> bool:
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:%d/healthz" % port, timeout=2) as r:
+            return r.status == 200 and r.read(16).strip() == b"ok"
+    except Exception:
+        return False
+
+
+def pick_port(preferred: int = DEFAULT_HTTP_PORT, span: int = 40,
+              free: Callable[[int], bool] = port_is_free,
+              ours: Callable[[int], bool] = is_our_server) -> int:
+    """`preferred` if free or already ours, else the next free port above it."""
+    for port in range(int(preferred), int(preferred) + span):
+        if free(port) or ours(port):
+            return port
+    raise RuntimeError("no free port between %d and %d" % (preferred, preferred + span - 1))
+
+
 def wait_for_health(port: int = DEFAULT_HTTP_PORT, timeout: float = 15.0,
                     sleep: Callable[[float], None] = time.sleep) -> bool:
     waited = 0.0
     while True:
         try:
             with urllib.request.urlopen("http://127.0.0.1:%d/healthz" % port, timeout=2) as r:
-                if r.status == 200:
+                if r.status == 200 and r.read(16).strip() == b"ok":
                     return True
         except Exception:
             pass
@@ -271,6 +321,9 @@ class RemoteOps:
 
     def store_token(self, token: str, path: Path) -> str:
         return store_token(token, path=path, platform=self.platform, runner=self.runner)
+
+    def pick_port(self, preferred: int) -> int:
+        return pick_port(preferred)
 
     def install_server(self, port: int) -> Path:
         return install_server_service(port, runner=self.runner, platform=self.platform)

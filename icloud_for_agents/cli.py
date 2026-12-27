@@ -38,7 +38,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="allow a non-loopback --host such as 0.0.0.0 (put HTTPS in front!)")
     p = sub.add_parser("token", help="create a new bearer token for the HTTP server and print it once")
     p = sub.add_parser("install-service", help="macOS: run `serve --http` in the background (launchd)")
-    p.add_argument("--port", type=int, default=8765)
+    p.add_argument("--port", type=int, default=None,
+                   help="default: MCP_HTTP_PORT from config.env, else a free port from 8765")
     p.add_argument("--tunnel", action="store_true",
                    help="also run a Cloudflare quick tunnel (needs cloudflared)")
     sub.add_parser("uninstall-service", help="macOS: stop and remove the launchd services")
@@ -234,7 +235,20 @@ def _remote_command(ns: argparse.Namespace, stdout: TextIO) -> int:
                 w("Restart `serve --http` (or the service) so it uses the new token.\n")
             return 0
         if ns.command == "install-service":
+            if ns.port is None:
+                try:
+                    configured = ctx.config.http_port
+                except ConfigError:
+                    configured = None
+                ns.port = configured if configured and configured != service.DEFAULT_HTTP_PORT \
+                    else service.pick_port()
             path = service.install_server_service(ns.port)
+            try:
+                from .setup_wizard import update_config_file
+                update_config_file(config_path(), {"MCP_HTTP_PORT": str(ns.port)})
+            except Exception:
+                pass
+            w("Port: %d\n" % ns.port)
             w("Installed and started: %s\nLogs: %s\n" % (path, service.logs_dir() / "server.log"))
             if ns.tunnel:
                 cf = service.find_cloudflared()

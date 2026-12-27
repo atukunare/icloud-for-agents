@@ -149,6 +149,8 @@ class ServiceTest(unittest.TestCase):
         self.assertIn("127.0.0.1", p["ProgramArguments"])
         t = service.tunnel_plist("/opt/homebrew/bin/cloudflared", 8765)
         self.assertEqual(t["ProgramArguments"][-2:], ["--url", "http://127.0.0.1:8765"])
+        self.assertIn("--config", t["ProgramArguments"])  # never ~/.cloudflared/config.yml
+        self.assertIn("http2", t["ProgramArguments"])
         plistlib.dumps(p)
         plistlib.dumps(t)
 
@@ -196,3 +198,13 @@ class ServiceTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PickPortTest(unittest.TestCase):
+    def test_skips_busy_ports_but_keeps_ours(self):
+        from icloud_for_agents.service import pick_port
+        busy = {8765, 8766}
+        self.assertEqual(pick_port(8765, free=lambda p: p not in busy, ours=lambda p: False), 8767)
+        self.assertEqual(pick_port(8765, free=lambda p: False, ours=lambda p: p == 8766), 8766)
+        with self.assertRaises(RuntimeError):
+            pick_port(8765, span=2, free=lambda p: False, ours=lambda p: False)
