@@ -431,6 +431,7 @@ with Python 3.10 to 3.13.
 
 ## Roadmap
 
+- Reminders and Notes on Linux servers (no Mac) through an optional iCloud web (CloudKit) backend, e.g. via pyicloud. Needs the Apple ID password + 2FA and re-auth every 1-2 months; not official.
 - OAuth for the remote transport.
 - Creating reminders and events (with confirmation).
 - Attachment download.
