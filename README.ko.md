@@ -65,8 +65,9 @@ Apple은 둘 다 네트워크 API가 없습니다. 업그레이드된 미리 알
 CalDAV에 없고, 메모는 공개 프로토콜이 없습니다. 그래서 v0.3은 iCloud에 로그인된 **Mac의
 앱에서** JXA(`osascript -l JavaScript`)로 읽습니다.
 
-- `ICLOUD_REMINDERS_BACKEND=eventkit`, `ICLOUD_NOTES_BACKEND=applescript`(macOS에서는
-  setup이 둘 다 설정합니다). 스크립트는 고정된 상수이고, 인자는 JSON 값 하나로 넘기며 코드에
+- `ICLOUD_REMINDERS_BACKEND=eventkit`(macOS에서는 setup이 설정합니다). **메모는 기본으로 꺼져
+  있습니다.** 메모에는 비밀번호·계정 정보가 들어있는 경우가 많아서요. 모든 메모를 에이전트에게
+  보여줘도 될 때만 `ICLOUD_NOTES_BACKEND=applescript`로 켜세요. 스크립트는 고정된 상수이고, 인자는 JSON 값 하나로 넘기며 코드에
   끼워 넣지 않습니다. 출력도 신뢰하지 않는 데이터로 다룹니다(보이지 않는 문자 제거).
 - **처음 실행할 때** macOS가 "... 이(가) 미리 알림/메모를 제어하려고 합니다"(자동화 권한)를
   묻습니다. **확인**을 누르세요. 터미널에서 `python3 -m icloud_for_agents reminders`와

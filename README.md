@@ -67,8 +67,9 @@ Apple offers no network API for either: upgraded Reminders lists (iOS 13+) are n
 CalDAV, and Notes has no public protocol. So v0.3 reads them **from the apps on a Mac**
 signed in to your iCloud account, through JXA (`osascript -l JavaScript`):
 
-- `ICLOUD_REMINDERS_BACKEND=eventkit` and `ICLOUD_NOTES_BACKEND=applescript` (setup sets
-  both on macOS). The scripts are constants; arguments are passed as one JSON value, never
+- `ICLOUD_REMINDERS_BACKEND=eventkit` (setup sets it on macOS). **Notes is off by default**
+  because notes often hold passwords and account details; opt in with
+  `ICLOUD_NOTES_BACKEND=applescript` only if you are comfortable giving your agent every note. The scripts are constants; arguments are passed as one JSON value, never
   pasted into code. Output is treated as untrusted (invisible characters stripped).
 - **First run:** macOS asks "... wants to control Reminders / Notes" (Automation
   permission). Click **OK**. Run `python3 -m icloud_for_agents reminders` and

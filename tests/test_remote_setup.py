@@ -60,7 +60,7 @@ class RemoteSetupTest(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertEqual(vals["ALLOW_AGENT_SEND"], "false")
         self.assertEqual(vals["ICLOUD_REMINDERS_BACKEND"], "eventkit")
-        self.assertEqual(vals["ICLOUD_NOTES_BACKEND"], "applescript")
+        self.assertEqual(vals["ICLOUD_NOTES_BACKEND"], "none")  # Notes is opt-in
         names = [c[0] for c in ops.calls]
         self.assertEqual(names, ["store_token", "install_server", "install_tunnel"])
         token = ops.calls[0][1]

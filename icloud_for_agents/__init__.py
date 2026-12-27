@@ -5,5 +5,5 @@ replies from custom-domain addresses, and a confirmed send path. Runs over
 stdio or streamable HTTP (remote MCP). No third-party dependencies.
 """
 
-__version__ = "0.3.1"
+__version__ = "0.3.2"
 SERVER_NAME = "icloud-for-agents"

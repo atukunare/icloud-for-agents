@@ -4,6 +4,11 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.2] - 2026-12-28
+
+### Changed
+- Apple Notes is now off by default, also on macOS: notes often hold passwords and account details. `setup` no longer turns it on; opt in with `ICLOUD_NOTES_BACKEND=applescript` (an existing choice is kept).
+
 ## [0.3.1] - 2026-12-28
 
 ### Fixed

@@ -174,8 +174,10 @@ def run_setup(stdout: TextIO = sys.stdout,
         if key not in managed:
             extra[key] = value
     if is_mac:
-        # Full Reminders and Notes through the local apps (JXA).
-        extra.update({"ICLOUD_REMINDERS_BACKEND": "eventkit", "ICLOUD_NOTES_BACKEND": "applescript"})
+        # Full Reminders through the local app (JXA). Notes stays off: notes often hold
+        # passwords and account details. Opt in by setting ICLOUD_NOTES_BACKEND=applescript.
+        extra.update({"ICLOUD_REMINDERS_BACKEND": "eventkit",
+                      "ICLOUD_NOTES_BACKEND": old_values.get("ICLOUD_NOTES_BACKEND", "none")})
     write_config(path, render_config(username, from_addresses, timezone, in_file, extra))
     w("Wrote %s\n" % path)
 
